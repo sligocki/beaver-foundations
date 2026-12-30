@@ -101,4 +101,9 @@ def BBStatement (n k : ℕ) : ArithmeticSentence :=
   “ (∃ m, !(isTMDef n) m ∧ !(haltsAtDef n) m ↑k) ∧
     (∀ m, !(isTMDef n) m → ∀ t, !(haltsAtDef n) m t → t ≤ ↑k) ”
 
+/-- Theory `T` determines the value of `BB(n)` if there is some `k : ℕ`
+    such that `T` proves `"BB(n) = k"`. -/
+abbrev DeterminesBB (T : ArithmeticTheory) (n : ℕ) : Prop :=
+  ∃ k : ℕ, T ⊢ BBStatement n k
+
 end BeaverFoundations

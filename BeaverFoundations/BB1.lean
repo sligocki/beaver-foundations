@@ -384,4 +384,8 @@ end Model
 theorem ISigma0_proves_BB1 : 𝗜𝚺₀ ⊢ BBStatement 1 1 :=
   Arithmetic.complete.{0} 𝗜𝚺₀ _ fun M _ _ ↦ models_BB1 (V := M)
 
+/-- Bounded induction (`𝗜𝚺₀`, i.e., `IΔ₀`) determines `BB(1)`. -/
+theorem ISigma0_determines_BB1 : DeterminesBB 𝗜𝚺₀ 1 :=
+  ⟨1, ISigma0_proves_BB1⟩
+
 end BeaverFoundations
