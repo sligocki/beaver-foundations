@@ -1,3 +1,7 @@
 import BeaverFoundations.Statement
+import BeaverFoundations.Model
+import BeaverFoundations.Deciders.Loops
+import BeaverFoundations.TNF
 import BeaverFoundations.BB1
+import BeaverFoundations.BB2
 import BeaverFoundations.Robinson
