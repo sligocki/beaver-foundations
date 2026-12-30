@@ -2,36 +2,40 @@ import Foundation.FirstOrder.Arithmetic.IOpen.Basic
 import Foundation.FirstOrder.Arithmetic.IDelta.Basic
 
 /-!
-# General Busy Beaver Problem Statement: `BB(n) = k`
+# General Multi-Symbol Busy Beaver Problem Statement: `BB(n, m) = k`
 
 This file contains **only definitions** (no proofs or lemmas) so that an auditor
-can inspect the entire formal problem statement for any `BB(n) = k` in one small,
+can inspect the entire formal problem statement for any `BB(n, m) = k` in one small,
 self-contained file.
 
 All first-order logic, provability (`⊢`), arithmetic theories (`𝗤`, `𝗜𝗢𝗽𝗲𝗻`, `𝗜𝚺₀`, `𝗘𝗔`,
-`𝗜𝚺₁`, `𝗣𝗔`), pairing (`pairDef`, `pair₃Def`), and remainder (`remDef`) are imported
-directly from `FormalizedFormalLogic/Foundation`.
+`𝗜𝚺₁`, `𝗣𝗔`), pairing (`pair₃Def`), and remainder (`remDef`) are imported directly from
+`FormalizedFormalLogic/Foundation`.
 
 ## Encoding summary
 
-- **Sequences (`betaDef`)**: Gödel's β-function `β(w, i) = π₁(w) mod (1 + (i + 1) * π₂(w))`.
-- **Turing machines (`isTMDef n`)**: An `n`-state, 2-symbol Turing machine `m` is a
-  β-encoded table of `2 * n` transitions indexed by `2 * s + r` (state `s < n`,
-  read symbol `r < 2`). Each transition `tr < 1 + 4 * n` is either:
-  - `0`: Halt (undefined transition), or
-  - `1 + 4 * s' + 2 * dir + out`: write `out ∈ {0, 1}`, move `dir` (`0` = Left,
-    `1` = Right), and transition to state `s' < n`.
+- **Sequences (`betaDef`)**: Gödel's 4-argument β-function
+  `β(c, d, i) = c mod (1 + (i + 1) * d)`.
+- **States & symbols**: For an `n`-state, `m`-symbol Turing machine:
+  - Active states are `0, 1, ..., n - 1` (`0` = initial state `A`), and `n` is the
+    dedicated Halt state (`Z`).
+  - Tape symbols are `0, 1, ..., m - 1` (`0` = blank symbol).
+- **Turing machines (`isTMDef n m`)**: A machine `(mc, md)` is a β-encoded table of
+  `n * m` transitions indexed by `m * s + r` (active state `s < n`, read symbol `r < m`).
+  Each transition `tr` is a triple `⟪out, dir, s'⟫` (`pair₃Def`) with:
+  - `out < m`: symbol written to the current tape cell,
+  - `dir < 2`: head move direction (`0` = Left, `1` = Right),
+  - `s' < n + 1`: next state (`s' = n` is Halt).
 - **Configurations**: A triple `⟪s, L, R⟫` (`pair₃Def`) where:
-  - `s < n` is the current state (`0` = initial state `A`),
-  - `R` encodes the tape at the head and to the right in binary (`R mod 2` is the
+  - `s ≤ n` is the current state,
+  - `R` encodes the tape at the head and to the right in base `m` (`R mod m` is the
     symbol under the head),
-  - `L` encodes the tape strictly to the left of the head in binary (`L mod 2` is
+  - `L` encodes the tape strictly to the left of the head in base `m` (`L mod m` is
     the symbol one cell left of the head).
   The initial configuration is `⟪0, 0, 0⟫` (state `0`, all-`0` tape).
-- **Halting time (`haltsAtDef n`)**: `m` halts at step `t` (`t ≥ 1`) iff there exists a
-  valid trace `w` of `t - 1` non-halting steps starting from `⟪0, 0, 0⟫` whose final
-  configuration has a halting (`tr = 0`) transition. This matches Radó's `BB(n)` and
-  `Coq-BB5`'s `HaltsAtPlusOne` (so a machine that halts immediately has halting time `1`).
+- **Halting time (`haltsAtDef n m`)**: `(mc, md)` halts at step `t` iff there exists a
+  valid trace `(wc, wd)` of `t` transitions starting from `⟪0, 0, 0⟫` whose `t`-th
+  configuration is in the Halt state `n`. (No transition leaves state `n`.)
 -/
 
 namespace BeaverFoundations
@@ -39,71 +43,71 @@ namespace BeaverFoundations
 open FFL.FirstOrder FFL.FirstOrder.Arithmetic
 open scoped FFL.FirstOrder.Arithmetic FFL.FirstOrder.Bounding
 
-/-- Gödel's β-function: `y = π₁(w) mod (1 + (i + 1) * π₂(w))`. -/
-def betaDef : 𝚺ᴬ₀.Semisentence 3 := .mkSigma
-  “y w i. ∃ c <⁺ w, ∃ d <⁺ w, !pairDef w c d ∧ !remDef y c (1 + (i + 1) * d)”
+/-- Gödel's β-function: `y = c mod (1 + (i + 1) * d)`. -/
+def betaDef : 𝚺ᴬ₀.Semisentence 4 := .mkSigma
+  “y c d i. !remDef y c (1 + (i + 1) * d)”
 
-/-- `m` encodes a valid `n`-state, 2-symbol Turing machine transition table of length `2 * n`,
-    where each entry is `< 1 + 4 * n`. -/
-def isTMDef (n : ℕ) : 𝚺ᴬ₀.Semisentence 1 := .mkSigma
-  “m. ∀ idx < ↑(2 * n), ∃ tr < ↑(1 + 4 * n), !betaDef tr m idx”
+/-- `(mc, md)` encodes a valid `n`-state, `m`-symbol Turing machine transition table of length
+    `n * m`, where each entry is a triple `⟪out, dir, s'⟫` with `out < m`, `dir < 2`, `s' < n + 1`. -/
+def isTMDef (n m : ℕ) : 𝚺ᴬ₀.Semisentence 2 := .mkSigma
+  “mc md. ∀ idx < ↑(n * m),
+    ∃ tr <⁺ mc, !betaDef tr mc md idx ∧
+    ∃ out < ↑m, ∃ dir < 2, ∃ s' < ↑(n + 1), !pair₃Def tr out dir s'”
 
-/-- Single-step tape update for binary half-tapes `(L, R) ↦ (L', R')` when writing `out < 2`
+/-- Single-step tape update for base-`m` half-tapes `(L, R) ↦ (L', R')` when writing `out < m`
     and moving `dir` (`0` = Left, `1` = Right).
-    - Left (`dir = 0`):  `L' = L / 2`, `R' = (L mod 2) + 2 * out + 4 * (R / 2)`
-    - Right (`dir = 1`): `L' = 2 * L + out`, `R' = R / 2` -/
-def tapeStepDef : 𝚺ᴬ₀.Semisentence 6 := .mkSigma
+    - Left (`dir = 0`):  `L' = L / m`, `R' = (L mod m) + m * out + m² * (R / m)`
+    - Right (`dir = 1`): `L' = m * L + out`, `R' = R / m` -/
+def tapeStepDef (m : ℕ) : 𝚺ᴬ₀.Semisentence 6 := .mkSigma
   “dir out L R L' R'.
     (dir = 0 ∧
-      ∃ l < 2, L = 2 * L' + l ∧
-      ∃ r < 2, ∃ rhi <⁺ R, R = 2 * rhi + r ∧ R' = l + 2 * out + 4 * rhi) ∨
+      ∃ l < ↑m, L = ↑m * L' + l ∧
+      ∃ r < ↑m, ∃ rhi <⁺ R, R = ↑m * rhi + r ∧
+      R' = l + ↑m * out + ↑(m * m) * rhi) ∨
     (dir = 1 ∧
-      L' = 2 * L + out ∧
-      ∃ r < 2, R = 2 * R' + r)”
+      L' = ↑m * L + out ∧
+      ∃ r < ↑m, R = ↑m * R' + r)”
 
-/-- Single non-halting step `c ↦ c'` of an `n`-state Turing machine `m`. -/
-def stepDef (n : ℕ) : 𝚺ᴬ₀.Semisentence 3 := .mkSigma
-  “m c c'.
+/-- Single transition step `c ↦ c'` of an `n`-state, `m`-symbol Turing machine `(mc, md)`.
+    Only active states `s < n` can step; the next state `s' < n + 1` may be the Halt state `n`. -/
+def stepDef (n m : ℕ) : 𝚺ᴬ₀.Semisentence 4 := .mkSigma
+  “mc md c c'.
     ∃ s < ↑n, ∃ L <⁺ c, ∃ R <⁺ c, !pair₃Def c s L R ∧
-    ∃ s' < ↑n, ∃ L' <⁺ c', ∃ R' <⁺ c', !pair₃Def c' s' L' R' ∧
-    ∃ r < 2, ∃ rhi <⁺ R, R = 2 * rhi + r ∧
-    ∃ dir < 2, ∃ out < 2,
-      !betaDef (1 + 4 * s' + 2 * dir + out) m (2 * s + r) ∧
-      !tapeStepDef dir out L R L' R'”
+    ∃ s' < ↑(n + 1), ∃ L' <⁺ c', ∃ R' <⁺ c', !pair₃Def c' s' L' R' ∧
+    ∃ r < ↑m, ∃ rhi <⁺ R, R = ↑m * rhi + r ∧
+    ∃ out < ↑m, ∃ dir < 2,
+      ∃ tr <⁺ mc, !betaDef tr mc md (↑m * s + r) ∧ !pair₃Def tr out dir s' ∧
+      !(tapeStepDef m) dir out L R L' R'”
 
-/-- Configuration `c` of an `n`-state Turing machine `m` triggers a halting transition (`tr = 0`). -/
-def isHaltingDef (n : ℕ) : 𝚺ᴬ₀.Semisentence 2 := .mkSigma
-  “m c.
-    ∃ s < ↑n, ∃ L <⁺ c, ∃ R <⁺ c, !pair₃Def c s L R ∧
-    ∃ r < 2, ∃ rhi <⁺ R, R = 2 * rhi + r ∧
-    !betaDef 0 m (2 * s + r)”
+/-- Configuration `c` is in the Halt state `n`. -/
+def isHaltedDef (n : ℕ) : 𝚺ᴬ₀.Semisentence 1 := .mkSigma
+  “c. ∃ L <⁺ c, ∃ R <⁺ c, !pair₃Def c ↑n L R”
 
-/-- `w` is a valid β-encoded trace of `steps` non-halting transitions of `m`
+/-- `(wc, wd)` is a valid β-encoded trace of `t` transitions of `(mc, md)`
     starting from the initial configuration `⟪0, 0, 0⟫`. -/
-def isValidTraceDef (n : ℕ) : 𝚺ᴬ₀.Semisentence 3 := .mkSigma
-  “m steps w.
-    (∃ c0 <⁺ w, !betaDef c0 w 0 ∧ !pair₃Def c0 0 0 0) ∧
-    (∀ i < steps, ∃ ci <⁺ w, ∃ ci1 <⁺ w,
-      !betaDef ci w i ∧ !betaDef ci1 w (i + 1) ∧ !(stepDef n) m ci ci1)”
+def isValidTraceDef (n m : ℕ) : 𝚺ᴬ₀.Semisentence 5 := .mkSigma
+  “mc md t wc wd.
+    (∃ c0 <⁺ wc, !betaDef c0 wc wd 0 ∧ !pair₃Def c0 0 0 0) ∧
+    (∀ i < t, ∃ ci <⁺ wc, ∃ ci1 <⁺ wc,
+      !betaDef ci wc wd i ∧ !betaDef ci1 wc wd (i + 1) ∧ !(stepDef n m) mc md ci ci1)”
 
-/-- Machine `m` halts at step `t` (`t ≥ 1`): after `t - 1` valid non-halting steps from
-    the initial configuration, it reaches a configuration whose transition is Halt. -/
-def haltsAtDef (n : ℕ) : 𝚺ᴬ₁.Semisentence 2 := .mkSigma
-  “m t.
-    ∃ steps < t, t = steps + 1 ∧
-    ∃ w, !(isValidTraceDef n) m steps w ∧
-      ∃ ct <⁺ w, !betaDef ct w steps ∧ !(isHaltingDef n) m ct”
+/-- Machine `(mc, md)` halts at step `t`: there is a valid trace of `t` steps from
+    the initial configuration ending in the Halt state `n`. -/
+def haltsAtDef (n m : ℕ) : 𝚺ᴬ₁.Semisentence 3 := .mkSigma
+  “mc md t.
+    ∃ wc, ∃ wd, !(isValidTraceDef n m) mc md t wc wd ∧
+      ∃ ct <⁺ wc, !betaDef ct wc wd t ∧ !(isHaltedDef n) ct”
 
-/-- The first-order sentence asserting `BB(n) = k` in the language of arithmetic `ℒₒᵣ`:
-    - Lower bound: some `n`-state 2-symbol TM halts at step `k`.
-    - Upper bound: every `n`-state 2-symbol TM that halts at step `t` satisfies `t ≤ k`. -/
-def BBStatement (n k : ℕ) : ArithmeticSentence :=
-  “ (∃ m, !(isTMDef n) m ∧ !(haltsAtDef n) m ↑k) ∧
-    (∀ m, !(isTMDef n) m → ∀ t, !(haltsAtDef n) m t → t ≤ ↑k) ”
+/-- The first-order sentence asserting `BB(n, m) = k` in the language of arithmetic `ℒₒᵣ`:
+    - Lower bound: some `n`-state, `m`-symbol TM halts at step `k`.
+    - Upper bound: every `n`-state, `m`-symbol TM that halts at step `t` satisfies `t ≤ k`. -/
+def BBStatement (n m k : ℕ) : ArithmeticSentence :=
+  “ (∃ mc, ∃ md, !(isTMDef n m) mc md ∧ !(haltsAtDef n m) mc md ↑k) ∧
+    (∀ mc, ∀ md, !(isTMDef n m) mc md → ∀ t, !(haltsAtDef n m) mc md t → t ≤ ↑k) ”
 
-/-- Theory `T` determines the value of `BB(n)` if there is some `k : ℕ`
-    such that `T` proves `"BB(n) = k"`. -/
-abbrev DeterminesBB (T : ArithmeticTheory) (n : ℕ) : Prop :=
-  ∃ k : ℕ, T ⊢ BBStatement n k
+/-- Theory `T` determines the value of `BB(n, m)` if there is some `k : ℕ`
+    such that `T` proves `"BB(n, m) = k"`. -/
+abbrev DeterminesBB (T : ArithmeticTheory) (n m : ℕ) : Prop :=
+  ∃ k : ℕ, T ⊢ BBStatement n m k
 
 end BeaverFoundations
