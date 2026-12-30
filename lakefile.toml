@@ -1,0 +1,14 @@
+name = "BeaverFoundations"
+defaultTargets = ["BeaverFoundations"]
+
+[leanOptions]
+pp.unicode.fun = true
+autoImplicit = false
+
+[[lean_lib]]
+name = "BeaverFoundations"
+
+[[require]]
+name = "Foundation"
+git = "https://github.com/FormalizedFormalLogic/Foundation.git"
+rev = "9a1b8963da1e9669ce60034a7fa761ea9593bc2c"
