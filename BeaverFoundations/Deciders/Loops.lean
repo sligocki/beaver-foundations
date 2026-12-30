@@ -165,8 +165,8 @@ lemma runPartial_step_lt_n {n m : ℕ} {ptm : PartialTM n m} {c c' : Cfg}
   · exact hs
   · simp [hs] at h
 
-lemma runPartial_eq_cfg {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : PartialTM n m}
-    (hmatch : Matches mc md ptm) (hrun : TraceRun n m mc md t cfg)
+lemma runPartial_eq_cfg {n m : ℕ} {M : FullTM n m} {t : V} {cfg : V → V} {ptm : PartialTM n m}
+    (hmatch : MatchesM M ptm) (hrun : TraceRunM M t cfg)
     {base : V} {c0 c : Cfg} {k : ℕ}
     (hbase : cfg base = encodeCfg c0)
     (hsim : runPartial ptm c0 k = some c)
@@ -190,7 +190,7 @@ lemma runPartial_eq_cfg {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : Partial
           _ ≤ t := hle
       have hstep := hrun.steps base hbase_lt
       rw [hbase] at hstep
-      have hc1 : cfg (base + 1) = encodeCfg c1 := step_of_stepPartial hmatch hst hstep
+      have hc1 : cfg (base + 1) = encodeCfg c1 := stepM_of_stepPartial hmatch hst hstep
       have hle' : (base + 1) + (k : V) ≤ t := by
         have : (base + 1) + (k : V) = base + ((k + 1 : ℕ) : V) := by
           push_cast; ac_rfl
@@ -200,8 +200,8 @@ lemma runPartial_eq_cfg {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : Partial
         push_cast; ac_rfl
       rwa [hidx] at this
 
-lemma runPartial_no_halt_before {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : PartialTM n m}
-    (hmatch : Matches mc md ptm) (hrun : TraceRun n m mc md t cfg)
+lemma runPartial_no_halt_before {n m : ℕ} {M : FullTM n m} {t : V} {cfg : V → V} {ptm : PartialTM n m}
+    (hmatch : MatchesM M ptm) (hrun : TraceRunM M t cfg)
     {c0 c : Cfg} {k : ℕ} (hinit : c0 = ⟨0, 0, 0⟩)
     (hsim : runPartial ptm c0 k = some c) :
     (k : V) ≤ t := by
@@ -233,8 +233,8 @@ lemma runPartial_no_halt_before {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm :
       exact nat_cast_ne (by omega : cj.s ≠ n) hsn
 
 /-- If `ptm` halts in `k` steps from `⟨0, 0, 0⟩`, then any matching `TraceRun` has `t = k`. -/
-lemma halt_time_eq_of_runPartial {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : PartialTM n m}
-    (hmatch : Matches mc md ptm) (hrun : TraceRun n m mc md t cfg)
+lemma halt_time_eq_of_runPartial {n m : ℕ} {M : FullTM n m} {t : V} {cfg : V → V} {ptm : PartialTM n m}
+    (hmatch : MatchesM M ptm) (hrun : TraceRunM M t cfg)
     {k : ℕ} {ck : Cfg}
     (hsim : runPartial ptm ⟨0, 0, 0⟩ k = some ck) (hck : ck.s = n) :
     t = (k : V) := by
@@ -249,11 +249,11 @@ lemma halt_time_eq_of_runPartial {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm 
       rw [hcfg_k, encodeCfg, hck]
       exact ⟨(ck.L : V), le_trans (le_pair_left _ _) (le_pair_right _ _),
              (ck.R : V), le_trans (le_pair_right _ _) (le_pair_right _ _), rfl⟩
-    exact not_step_of_halted hhalted_k (hrun.steps (k : V) hlt)
+    exact not_stepM_of_halted hhalted_k (hrun.steps (k : V) hlt)
 
 /-- Soundness of `checkCycler` in any model `V ⊧* 𝗜𝚺₀`. -/
-lemma cycler_sound {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : PartialTM n m}
-    (hmatch : Matches mc md ptm) (hrun : TraceRun n m mc md t cfg)
+lemma cycler_sound {n m : ℕ} {M : FullTM n m} {t : V} {cfg : V → V} {ptm : PartialTM n m}
+    (hmatch : MatchesM M ptm) (hrun : TraceRunM M t cfg)
     {t0 p : ℕ} (hcheck : checkCycler ptm t0 p = true) : False := by
   unfold checkCycler at hcheck
   by_cases hp0 : p = 0
@@ -297,17 +297,17 @@ lemma cycler_sound {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : PartialTM n 
               _ ≤ t := hi1
           have hih := ih (le_of_lt hi_lt)
           have hrem_lt : i % (p : V) < (p : V) := mod_lt i hp_pos
-          have hstep_lhs : Step n m mc md (cfg ((t0 : V) + i)) (cfg ((t0 : V) + (i + 1))) := by
+          have hstep_lhs : StepM M (cfg ((t0 : V) + i)) (cfg ((t0 : V) + (i + 1))) := by
             simpa [add_assoc] using hrun.steps ((t0 : V) + i) hi_lt
           have hrem_lt_t : (t0 : V) + i % (p : V) < t := by
             calc (t0 : V) + i % (p : V) < (t0 : V) + (p : V) := add_lt_add_right hrem_lt _
               _ = ((t0 + p : ℕ) : V) := by push_cast; rfl
               _ ≤ t := ht0p_le
-          have hstep_rhs : Step n m mc md (cfg ((t0 : V) + i % (p : V)))
+          have hstep_rhs : StepM M (cfg ((t0 : V) + i % (p : V)))
               (cfg ((t0 : V) + (i % (p : V) + 1))) := by
             simpa [add_assoc] using hrun.steps ((t0 : V) + i % (p : V)) hrem_lt_t
           rw [hih] at hstep_lhs
-          have hnext := step_unique hstep_lhs hstep_rhs
+          have hnext := stepM_unique hstep_lhs hstep_rhs
           have hdm := div_add_mod i (p : V)
           rcases lt_or_eq_of_le (lt_iff_succ_le.mp hrem_lt) with hlt | heq
           · have hmod : (i + 1) % (p : V) = i % (p : V) + 1 :=
@@ -359,10 +359,10 @@ lemma cycler_sound {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : PartialTM n 
 noncomputable def encodeWinR (m : ℕ) (c : WinCfg) (X : V) : V :=
   ⟪(c.s : V), (c.L : V) + ((m ^ c.w : ℕ) : V) * X, (c.R : V)⟫
 
-lemma step_of_stepWinR {n m : ℕ} {mc md : V} {ptm : PartialTM n m}
-    (hmatch : Matches mc md ptm) {c c' : WinCfg} (X : V)
+lemma step_of_stepWinR {n m : ℕ} {M : FullTM n m} {ptm : PartialTM n m}
+    (hmatch : MatchesM M ptm) {c c' : WinCfg} (X : V)
     (hstep_nat : stepWinR ptm c = some c')
-    {c_next : V} (hstep_V : Step n m mc md (encodeWinR m c X) c_next) :
+    {c_next : V} (hstep_V : StepM M (encodeWinR m c X) c_next) :
     c_next = encodeWinR m c' X := by
   unfold stepWinR at hstep_nat
   by_cases hs : c.s < n
@@ -374,17 +374,10 @@ lemma step_of_stepWinR {n m : ℕ} {mc md : V} {ptm : PartialTM n m}
   | none => simp [htr_eq] at hstep_nat
   | some tr =>
     simp only [htr_eq] at hstep_nat
-    have hbeta := hmatch ⟨c.s, hs⟩ ⟨c.R % m, Nat.mod_lt _ hm⟩ tr htr_eq
+    have hM := hmatch ⟨c.s, hs⟩ ⟨c.R % m, Nat.mod_lt _ hm⟩ tr htr_eq
     have hR_eq : (c.R : V) = (m : V) * ((c.R / m : ℕ) : V) + ((c.R % m : ℕ) : V) := by
       exact_mod_cast (Nat.div_add_mod c.R m).symm
-    have hidx : ((m : V) * (c.s : V) + ((c.R % m : ℕ) : V)) =
-        ((m * c.s + c.R % m : ℕ) : V) := by push_cast; rfl
-    have hble : beta mc md ((m : V) * (c.s : V) + ((c.R % m : ℕ) : V)) ≤ mc := by
-      unfold beta
-      have hdm := div_add_mod mc (1 + ((m : V) * (c.s : V) + ((c.R % m : ℕ) : V) + 1) * md)
-      conv_rhs => rw [← hdm]
-      simp
-    have hstep_exact : Step n m mc md (encodeWinR m c X) (encodeWinR m c' X) := by
+    have hstep_exact : StepM M (encodeWinR (V := V) m c X) (encodeWinR (V := V) m c' X) := by
       by_cases hdir0 : tr.dir.val = 0
       · simp only [hdir0, ↓reduceIte] at hstep_nat
         by_cases hw0 : c.w = 0
@@ -401,19 +394,15 @@ lemma step_of_stepWinR {n m : ℕ} {mc md : V} {ptm : PartialTM n m}
             exact_mod_cast hpow
           rw [hL0, hpowV, mul_add, mul_assoc]
           simp only [add_assoc, add_left_comm, add_comm]
-        refine ⟨(c.s : V), nat_lt hs,
+        refine ⟨⟨c.s, hs⟩,
           (c.L : V) + ((m ^ c.w : ℕ) : V) * X, le_trans (le_pair_left _ _) (le_pair_right _ _),
           (c.R : V), le_trans (le_pair_right _ _) (le_pair_right _ _), rfl,
-          (tr.nxt.val : V), nat_lt tr.nxt.isLt,
+          ⟨c.R % m, Nat.mod_lt _ hm⟩,
+          ((c.R / m : ℕ) : V), nat_le (Nat.div_le_self _ _), hR_eq,
           (c'.L : V) + ((m ^ c'.w : ℕ) : V) * X, le_trans (le_pair_left _ _) (le_pair_right _ _),
           (c'.R : V), le_trans (le_pair_right _ _) (le_pair_right _ _),
-          by rw [← hstep_nat]; rfl,
-          ((c.R % m : ℕ) : V), nat_lt (Nat.mod_lt _ hm),
-          ((c.R / m : ℕ) : V), nat_le (Nat.div_le_self _ _), hR_eq,
-          (tr.out.val : V), nat_lt tr.out.isLt,
-          (tr.dir.val : V), nat_lt tr.dir.isLt,
-          hble, by rw [hidx, hbeta], ?_⟩
-        rw [← hstep_nat]
+          by rw [hM, ← hstep_nat]; rfl, ?_⟩
+        rw [hM, ← hstep_nat]
         simp only [tapeStepNat, ↓reduceIte]
         left
         refine ⟨by simp [hdir0], ((c.L % m : ℕ) : V), nat_lt (Nat.mod_lt _ hm), hL_eq,
@@ -428,23 +417,19 @@ lemma step_of_stepWinR {n m : ℕ} {mc md : V} {ptm : PartialTM n m}
             exact_mod_cast hpow
           rw [hpowV]; push_cast; rw [mul_add, mul_assoc]
           simp only [add_left_comm, add_comm]
-        refine ⟨(c.s : V), nat_lt hs,
+        refine ⟨⟨c.s, hs⟩,
           (c.L : V) + ((m ^ c.w : ℕ) : V) * X, le_trans (le_pair_left _ _) (le_pair_right _ _),
           (c.R : V), le_trans (le_pair_right _ _) (le_pair_right _ _), rfl,
-          (tr.nxt.val : V), nat_lt tr.nxt.isLt,
+          ⟨c.R % m, Nat.mod_lt _ hm⟩,
+          ((c.R / m : ℕ) : V), nat_le (Nat.div_le_self _ _), hR_eq,
           (c'.L : V) + ((m ^ c'.w : ℕ) : V) * X, le_trans (le_pair_left _ _) (le_pair_right _ _),
           (c'.R : V), le_trans (le_pair_right _ _) (le_pair_right _ _),
-          by rw [← hstep_nat]; rfl,
-          ((c.R % m : ℕ) : V), nat_lt (Nat.mod_lt _ hm),
-          ((c.R / m : ℕ) : V), nat_le (Nat.div_le_self _ _), hR_eq,
-          (tr.out.val : V), nat_lt tr.out.isLt,
-          (tr.dir.val : V), nat_lt tr.dir.isLt,
-          hble, by rw [hidx, hbeta], ?_⟩
-        rw [← hstep_nat]
+          by rw [hM, ← hstep_nat]; rfl, ?_⟩
+        rw [hM, ← hstep_nat]
         simp only [tapeStepNat, show (1 : ℕ) ≠ 0 by omega, ↓reduceIte]
         right
         exact ⟨by simp [hdir1], hL'_eq, ((c.R % m : ℕ) : V), nat_lt (Nat.mod_lt _ hm), hR_eq⟩
-    exact step_unique hstep_V hstep_exact
+    exact stepM_unique hstep_V hstep_exact
 
 lemma runWinR_add {n m : ℕ} (ptm : PartialTM n m) (c : WinCfg) (a b : ℕ) :
     runWinR ptm c (a + b) = (runWinR ptm c a).bind (fun c' ↦ runWinR ptm c' b) := by
@@ -464,8 +449,8 @@ lemma stepWinR_lt_n {n m : ℕ} {ptm : PartialTM n m} {c c' : WinCfg}
   · exact hs
   · simp [hs] at h
 
-lemma runWinR_eq_cfg {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : PartialTM n m}
-    (hmatch : Matches mc md ptm) (hrun : TraceRun n m mc md t cfg)
+lemma runWinR_eq_cfg {n m : ℕ} {M : FullTM n m} {t : V} {cfg : V → V} {ptm : PartialTM n m}
+    (hmatch : MatchesM M ptm) (hrun : TraceRunM M t cfg)
     {base X : V} {c0 c : WinCfg} {k : ℕ}
     (hbase : cfg base = encodeWinR m c0 X)
     (hsim : runWinR ptm c0 k = some c)
@@ -498,8 +483,8 @@ lemma runWinR_eq_cfg {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : PartialTM 
       rwa [hidx] at this
 
 /-- Soundness of `checkTransCyclerR` in any model `V ⊧* 𝗜𝚺₀`. -/
-lemma transCyclerR_sound {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : PartialTM n m}
-    (hmatch : Matches mc md ptm) (hrun : TraceRun n m mc md t cfg)
+lemma transCyclerR_sound {n m : ℕ} {M : FullTM n m} {t : V} {cfg : V → V} {ptm : PartialTM n m}
+    (hmatch : MatchesM M ptm) (hrun : TraceRunM M t cfg)
     {t0 p w0 : ℕ} (hcheck : checkTransCyclerR ptm t0 p w0 = true) : False := by
   unfold checkTransCyclerR at hcheck
   by_cases hp0 : p = 0
@@ -621,10 +606,10 @@ lemma transCyclerR_sound {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : Partia
 noncomputable def encodeWinL (m : ℕ) (c : WinCfg) (X : V) : V :=
   ⟪(c.s : V), (c.L : V), (c.R : V) + ((m ^ c.w : ℕ) : V) * X⟫
 
-lemma step_of_stepWinL {n m : ℕ} {mc md : V} {ptm : PartialTM n m}
-    (hmatch : Matches mc md ptm) {c c' : WinCfg} (X : V)
+lemma step_of_stepWinL {n m : ℕ} {M : FullTM n m} {ptm : PartialTM n m}
+    (hmatch : MatchesM M ptm) {c c' : WinCfg} (X : V)
     (hstep_nat : stepWinL ptm c = some c')
-    {c_next : V} (hstep_V : Step n m mc md (encodeWinL m c X) c_next) :
+    {c_next : V} (hstep_V : StepM M (encodeWinL m c X) c_next) :
     c_next = encodeWinL m c' X := by
   unfold stepWinL at hstep_nat
   by_cases hs : c.s < n
@@ -638,7 +623,7 @@ lemma step_of_stepWinL {n m : ℕ} {mc md : V} {ptm : PartialTM n m}
   | none => simp [htr_eq] at hstep_nat
   | some tr =>
     simp only [htr_eq] at hstep_nat
-    have hbeta := hmatch ⟨c.s, hs⟩ ⟨c.R % m, Nat.mod_lt _ hm⟩ tr htr_eq
+    have hM := hmatch ⟨c.s, hs⟩ ⟨c.R % m, Nat.mod_lt _ hm⟩ tr htr_eq
     have hw_pos : 1 ≤ c.w := by omega
     have hpow1 : m ^ c.w = m * m ^ (c.w - 1) := by
       conv_lhs => rw [show c.w = (c.w - 1) + 1 by omega, pow_succ, mul_comm]
@@ -659,14 +644,7 @@ lemma step_of_stepWinL {n m : ℕ} {mc md : V} {ptm : PartialTM n m}
           = 1 * (((c.R / m : ℕ) : V) + ((m ^ (c.w - 1) : ℕ) : V) * X) := by simp
         _ ≤ (m : V) * (((c.R / m : ℕ) : V) + ((m ^ (c.w - 1) : ℕ) : V) * X) := this
         _ ≤ _ := by simp
-    have hidx : ((m : V) * (c.s : V) + ((c.R % m : ℕ) : V)) =
-        ((m * c.s + c.R % m : ℕ) : V) := by push_cast; rfl
-    have hble : beta mc md ((m : V) * (c.s : V) + ((c.R % m : ℕ) : V)) ≤ mc := by
-      unfold beta
-      have hdm := div_add_mod mc (1 + ((m : V) * (c.s : V) + ((c.R % m : ℕ) : V) + 1) * md)
-      conv_rhs => rw [← hdm]
-      simp
-    have hstep_exact : Step n m mc md (encodeWinL m c X) (encodeWinL m c' X) := by
+    have hstep_exact : StepM M (encodeWinL (V := V) m c X) (encodeWinL (V := V) m c' X) := by
       by_cases hdir0 : tr.dir.val = 0
       · simp only [hdir0, ↓reduceIte, Option.some.injEq] at hstep_nat
         have hL_eq : (c.L : V) = (m : V) * ((c.L / m : ℕ) : V) + ((c.L % m : ℕ) : V) := by
@@ -683,19 +661,15 @@ lemma step_of_stepWinL {n m : ℕ} {mc md : V} {ptm : PartialTM n m}
             exact_mod_cast hpow2
           rw [hpowV]; push_cast; rw [mul_add, mul_assoc]
           simp only [mul_assoc, add_assoc, add_left_comm, add_comm]
-        refine ⟨(c.s : V), nat_lt hs,
+        refine ⟨⟨c.s, hs⟩,
           (c.L : V), le_trans (le_pair_left _ _) (le_pair_right _ _),
           (c.R : V) + ((m ^ c.w : ℕ) : V) * X, le_trans (le_pair_right _ _) (le_pair_right _ _), rfl,
-          (tr.nxt.val : V), nat_lt tr.nxt.isLt,
+          ⟨c.R % m, Nat.mod_lt _ hm⟩,
+          ((c.R / m : ℕ) : V) + ((m ^ (c.w - 1) : ℕ) : V) * X, hrhi_le, hR_eq,
           (c'.L : V), le_trans (le_pair_left _ _) (le_pair_right _ _),
           (c'.R : V) + ((m ^ c'.w : ℕ) : V) * X, le_trans (le_pair_right _ _) (le_pair_right _ _),
-          by rw [← hstep_nat]; rfl,
-          ((c.R % m : ℕ) : V), nat_lt (Nat.mod_lt _ hm),
-          ((c.R / m : ℕ) : V) + ((m ^ (c.w - 1) : ℕ) : V) * X, hrhi_le, hR_eq,
-          (tr.out.val : V), nat_lt tr.out.isLt,
-          (tr.dir.val : V), nat_lt tr.dir.isLt,
-          hble, by rw [hidx, hbeta], ?_⟩
-        rw [← hstep_nat]
+          by rw [hM, ← hstep_nat]; rfl, ?_⟩
+        rw [hM, ← hstep_nat]
         simp only [tapeStepNat, ↓reduceIte]
         left
         exact ⟨by simp [hdir0], ((c.L % m : ℕ) : V), nat_lt (Nat.mod_lt _ hm), hL_eq,
@@ -706,23 +680,19 @@ lemma step_of_stepWinL {n m : ℕ} {mc md : V} {ptm : PartialTM n m}
         · simp [hw1] at hstep_nat
         simp only [hw1, ↓reduceIte, Option.some.injEq] at hstep_nat
         have hdir1 : tr.dir.val = 1 := by omega
-        refine ⟨(c.s : V), nat_lt hs,
+        refine ⟨⟨c.s, hs⟩,
           (c.L : V), le_trans (le_pair_left _ _) (le_pair_right _ _),
           (c.R : V) + ((m ^ c.w : ℕ) : V) * X, le_trans (le_pair_right _ _) (le_pair_right _ _), rfl,
-          (tr.nxt.val : V), nat_lt tr.nxt.isLt,
+          ⟨c.R % m, Nat.mod_lt _ hm⟩,
+          ((c.R / m : ℕ) : V) + ((m ^ (c.w - 1) : ℕ) : V) * X, hrhi_le, hR_eq,
           (c'.L : V), le_trans (le_pair_left _ _) (le_pair_right _ _),
           (c'.R : V) + ((m ^ c'.w : ℕ) : V) * X, le_trans (le_pair_right _ _) (le_pair_right _ _),
-          by rw [← hstep_nat]; rfl,
-          ((c.R % m : ℕ) : V), nat_lt (Nat.mod_lt _ hm),
-          ((c.R / m : ℕ) : V) + ((m ^ (c.w - 1) : ℕ) : V) * X, hrhi_le, hR_eq,
-          (tr.out.val : V), nat_lt tr.out.isLt,
-          (tr.dir.val : V), nat_lt tr.dir.isLt,
-          hble, by rw [hidx, hbeta], ?_⟩
-        rw [← hstep_nat]
+          by rw [hM, ← hstep_nat]; rfl, ?_⟩
+        rw [hM, ← hstep_nat]
         simp only [tapeStepNat, show (1 : ℕ) ≠ 0 by omega, ↓reduceIte]
         right
         exact ⟨by simp [hdir1], by push_cast; rfl, ((c.R % m : ℕ) : V), nat_lt (Nat.mod_lt _ hm), hR_eq⟩
-    exact step_unique hstep_V hstep_exact
+    exact stepM_unique hstep_V hstep_exact
 
 lemma runWinL_add {n m : ℕ} (ptm : PartialTM n m) (c : WinCfg) (a b : ℕ) :
     runWinL ptm c (a + b) = (runWinL ptm c a).bind (fun c' ↦ runWinL ptm c' b) := by
@@ -742,8 +712,8 @@ lemma stepWinL_lt_n {n m : ℕ} {ptm : PartialTM n m} {c c' : WinCfg}
   · exact hs
   · simp [hs] at h
 
-lemma runWinL_eq_cfg {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : PartialTM n m}
-    (hmatch : Matches mc md ptm) (hrun : TraceRun n m mc md t cfg)
+lemma runWinL_eq_cfg {n m : ℕ} {M : FullTM n m} {t : V} {cfg : V → V} {ptm : PartialTM n m}
+    (hmatch : MatchesM M ptm) (hrun : TraceRunM M t cfg)
     {base X : V} {c0 c : WinCfg} {k : ℕ}
     (hbase : cfg base = encodeWinL m c0 X)
     (hsim : runWinL ptm c0 k = some c)
@@ -776,8 +746,8 @@ lemma runWinL_eq_cfg {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : PartialTM 
       rwa [hidx] at this
 
 /-- Soundness of `checkTransCyclerL` in any model `V ⊧* 𝗜𝚺₀`. -/
-lemma transCyclerL_sound {n m : ℕ} {mc md t : V} {cfg : V → V} {ptm : PartialTM n m}
-    (hmatch : Matches mc md ptm) (hrun : TraceRun n m mc md t cfg)
+lemma transCyclerL_sound {n m : ℕ} {M : FullTM n m} {t : V} {cfg : V → V} {ptm : PartialTM n m}
+    (hmatch : MatchesM M ptm) (hrun : TraceRunM M t cfg)
     {t0 p w0 : ℕ} (hcheck : checkTransCyclerL ptm t0 p w0 = true) : False := by
   unfold checkTransCyclerL at hcheck
   by_cases hp0 : p = 0 ∨ w0 = 0
