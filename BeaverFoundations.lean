@@ -4,6 +4,7 @@ import BeaverFoundations.Deciders.Loops
 import BeaverFoundations.Deciders.CTL
 import BeaverFoundations.Deciders.NGramCPS
 import BeaverFoundations.Deciders.CTL3
+import BeaverFoundations.Deciders.FAR
 import BeaverFoundations.TNF
 import BeaverFoundations.BB1
 import BeaverFoundations.BB2
@@ -11,4 +12,7 @@ import BeaverFoundations.BB3Cert
 import BeaverFoundations.BB3
 import BeaverFoundations.BB2x3Cert
 import BeaverFoundations.BB2x3
+import BeaverFoundations.BB4Verifier
+import BeaverFoundations.BB4Cert
+import BeaverFoundations.BB4
 import BeaverFoundations.Robinson
