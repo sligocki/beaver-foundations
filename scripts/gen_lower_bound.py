@@ -32,6 +32,24 @@ PRESETS = {
             [(1, 0, 2), (1, 0, 0)],  # C0 -> 1LC, C1 -> 1LA
         ],
     ),
+    "bb2x3": (
+        2,
+        3,
+        [
+            [(1, 1, 1), (2, 0, 1), (1, 1, 2)],  # A0 -> 1RB, A1 -> 2LB, A2 -> 1RH
+            [(2, 0, 0), (2, 1, 1), (1, 0, 1)],  # B0 -> 2LA, B1 -> 2RB, B2 -> 1LB
+        ],
+    ),
+    "bb4": (
+        4,
+        2,
+        [
+            [(1, 1, 1), (1, 0, 1)],  # A0 -> 1RB, A1 -> 1LB
+            [(1, 0, 0), (0, 0, 2)],  # B0 -> 1LA, B1 -> 0LC
+            [(1, 1, 4), (1, 0, 3)],  # C0 -> 1RH, C1 -> 1LD
+            [(1, 1, 3), (0, 1, 0)],  # D0 -> 1RD, D1 -> 0RA
+        ],
+    ),
 }
 
 
@@ -65,7 +83,13 @@ def simulate(n: int, m: int, table, max_steps: int = 10000):
 def crt_beta(vals: list[int]) -> tuple[int, int]:
     """Find minimal (c, d) such that c % (1 + (i + 1) * d) == vals[i] for all i."""
     k = len(vals)
-    d = 1
+    # Any prime p <= k // 2 MUST divide d, otherwise 1 + (i + 1) * d is 0 mod p for >= 2 indices.
+    step = 1
+    for p in range(2, k // 2 + 1):
+        if all(p % q != 0 for q in range(2, int(p**0.5) + 1)):
+            step *= p
+    d_min = max(1, max(v // (i + 1) for i, v in enumerate(vals)))
+    d = ((d_min + step - 1) // step) * step
     while True:
         mods = [1 + (i + 1) * d for i in range(k)]
         if all(mods[i] > vals[i] for i in range(k)):
@@ -79,7 +103,7 @@ def crt_beta(vals: list[int]) -> tuple[int, int]:
                     break
             if ok:
                 break
-        d += 1
+        d += step
 
     M = 1
     for mod in mods:

@@ -1,5 +1,7 @@
 import BeaverFoundations.Deciders.Loops
 import BeaverFoundations.Deciders.CTL
+import BeaverFoundations.Deciders.NGramCPS
+import BeaverFoundations.Deciders.CTL3
 
 /-!
 # Tree Normal Form (TNF) Enumeration with Symmetries in `𝗜𝚺₀`
@@ -183,6 +185,7 @@ inductive TNFCert where
   | haltLeaf (k : ℕ)
   | loop (cert : LoopCert)
   | ctl (inv : List CTLEntry)
+  | ngram (cert : NGramCert)
   | branch (k : ℕ) (children : List TNFCert)
   deriving Repr
 
@@ -202,6 +205,7 @@ def verifyTNFNode {n : ℕ} (B : ℕ) (ptm : PartialTM n 2) (maxState : ℕ) (is
         else false
   | .loop cert => checkLoopCert ptm cert
   | .ctl inv => checkCTL ptm inv
+  | .ngram cert => checkNGramCPS (by omega) ptm cert
   | .branch k children =>
     if !(k + 1 ≤ B) then false
     else
@@ -229,6 +233,102 @@ end
 /-- Top-level certificate-tree verifier for `BB(n, 2) ≤ B`. -/
 def verifyTNF (n B : ℕ) (cert : TNFCert) : Bool :=
   verifyTNFNode (n := n) B (emptyPTM n 2) 0 true cert
+
+/-! ### 3. Certificate-tree TNF verifier (`verifyTNF3`) for ternary TMs (`m = 3`) -/
+
+/-- Certificate tree for a ternary (`m = 3`) TNF proof. -/
+inductive TNFCert3 where
+  | haltLeaf (k : ℕ)
+  | loop (cert : LoopCert)
+  | ngram (cert : NGramCert)
+  | ctl3 (inv : List CTLEntry3)
+  | branch (k : ℕ) (children : List TNFCert3)
+  deriving Repr
+
+mutual
+/-- Verify a `TNFCert3` against a ternary partial TM `ptm`. -/
+def verifyTNF3Node {n : ℕ} (B : ℕ) (ptm : PartialTM n 3) (maxState : ℕ) (isRoot : Bool) :
+    TNFCert3 → Bool
+  | .haltLeaf k =>
+    if !(k + 1 ≤ B) then false
+    else if !(countUndef ptm ≤ 1) then false
+    else
+      match runPartial ptm ⟨0, 0, 0⟩ k with
+      | none => false
+      | some c =>
+        if hs : c.s < n then
+          (ptm ⟨c.s, hs⟩ ⟨c.R % 3, Nat.mod_lt _ (by omega)⟩).isNone
+        else false
+  | .loop cert => checkLoopCert ptm cert
+  | .ngram cert => checkNGramCPS (by omega) ptm cert
+  | .ctl3 inv => checkCTL3 ptm inv
+  | .branch k children =>
+    if !(k + 1 ≤ B) then false
+    else
+      match runPartial ptm ⟨0, 0, 0⟩ k with
+      | none => false
+      | some c =>
+        if hs : c.s < n then
+          let s : Fin n := ⟨c.s, hs⟩
+          let r : Fin 3 := ⟨c.R % 3, Nat.mod_lt _ (by omega)⟩
+          if (ptm s r).isNone then
+            verifyTNF3Children B ptm s r maxState (branchTransitions n 3 maxState isRoot) children
+          else false
+        else false
+
+/-- Check a list of ternary `(tr, child)` pairs in lockstep. -/
+def verifyTNF3Children {n : ℕ} (B : ℕ) (ptm : PartialTM n 3) (s : Fin n) (r : Fin 3)
+    (maxState : ℕ) : List (Trans n 3) → List TNFCert3 → Bool
+  | [], [] => true
+  | tr :: trs, c :: cs =>
+    verifyTNF3Node B (updatePTM ptm s r tr) (max maxState tr.nxt.val) false c &&
+    verifyTNF3Children B ptm s r maxState trs cs
+  | _, _ => false
+end
+
+/-- Top-level certificate-tree verifier for `BB(n, 3) ≤ B`. -/
+def verifyTNF3 (n B : ℕ) (cert : TNFCert3) : Bool :=
+  verifyTNF3Node (n := n) B (emptyPTM n 3) 0 true cert
+
+lemma verifyTNF3Children_nil {n : ℕ} (B : ℕ) (ptm : PartialTM n 3) (s : Fin n) (r : Fin 3)
+    (ms : ℕ) : verifyTNF3Children B ptm s r ms [] [] = true := rfl
+
+lemma verifyTNF3Children_cons {n : ℕ} (B : ℕ) (ptm : PartialTM n 3) (s : Fin n) (r : Fin 3)
+    (ms ms' : ℕ) (tr : Trans n 3) (trs : List (Trans n 3)) (c : TNFCert3) (cs : List TNFCert3)
+    (hms : max ms tr.nxt.val = ms')
+    (h1 : verifyTNF3Node B (updatePTM ptm s r tr) ms' false c = true)
+    (h2 : verifyTNF3Children B ptm s r ms trs cs = true) :
+    verifyTNF3Children B ptm s r ms (tr :: trs) (c :: cs) = true := by
+  simp [verifyTNF3Children, hms, h1, h2]
+
+lemma verifyTNF3Node_branch {n : ℕ} (B : ℕ) (ptm : PartialTM n 3) (maxState : ℕ) (isRoot : Bool)
+    (k : ℕ) (children : List TNFCert3) (s : Fin n) (r : Fin 3) (trs : List (Trans n 3))
+    (hk : k + 1 ≤ B)
+    (hrun : (match runPartial ptm ⟨0, 0, 0⟩ k with
+      | none => false
+      | some c =>
+        if hs : c.s < n then
+          decide (⟨c.s, hs⟩ = s) &&
+          decide (⟨c.R % 3, Nat.mod_lt _ (by omega)⟩ = r) &&
+          (ptm s r).isNone
+        else false) = true)
+    (htrs : branchTransitions n 3 maxState isRoot = trs)
+    (hch : verifyTNF3Children B ptm s r maxState trs children = true) :
+    verifyTNF3Node B ptm maxState isRoot (.branch k children) = true := by
+  unfold verifyTNF3Node
+  simp only [hk, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  cases h : runPartial ptm ⟨0, 0, 0⟩ k with
+  | none => simp [h] at hrun
+  | some c =>
+    simp only [h] at hrun ⊢
+    split at hrun
+    · rename_i hs
+      simp only [hs, ↓reduceDIte]
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hrun
+      rcases hrun with ⟨⟨hs_eq, hr_eq⟩, hnone⟩
+      rw [hs_eq, hr_eq, hnone, htrs]
+      simpa using hch
+    · simp at hrun
 
 /-! ### Soundness proofs in any model `V ⊧* 𝗜𝚺₀` -/
 
@@ -293,7 +393,7 @@ private lemma simUntilUndef_go_spec {n m : ℕ} (hm : 0 < m) (ptm : PartialTM n 
         exact ih (k + 1) _ _ hrun1 hres
     · simp [hs] at hres
 
-private lemma runPartial_state_le {n m : ℕ} {ptm : PartialTM n m} {maxState : ℕ}
+lemma runPartial_state_le {n m : ℕ} {ptm : PartialTM n m} {maxState : ℕ}
     (hms : MaxStateBound ptm maxState) {k : ℕ} {c : Cfg}
     (hrun : runPartial ptm ⟨0, 0, 0⟩ k = some c) : c.s ≤ maxState := by
   induction k generalizing c with
@@ -320,7 +420,7 @@ private lemma runPartial_state_le {n m : ℕ} {ptm : PartialTM n m} {maxState : 
           rw [← hst]
           exact (hms _ _ tr htr).2
 
-private lemma allNonHalting_update {n m : ℕ} {ptm : PartialTM n m} (h : AllNonHalting ptm)
+lemma allNonHalting_update {n m : ℕ} {ptm : PartialTM n m} (h : AllNonHalting ptm)
     (s : Fin n) (r : Fin m) (tr : Trans n m) (htr : tr.nxt.val < n) :
     AllNonHalting (updatePTM ptm s r tr) := by
   intro s1 r1 tr1 htr1
@@ -329,7 +429,7 @@ private lemma allNonHalting_update {n m : ℕ} {ptm : PartialTM n m} (h : AllNon
   · cases htr1; exact htr
   · exact h s1 r1 tr1 htr1
 
-private lemma maxStateBound_update {n m : ℕ} {ptm : PartialTM n m} {maxState : ℕ}
+lemma maxStateBound_update {n m : ℕ} {ptm : PartialTM n m} {maxState : ℕ}
     (h : MaxStateBound ptm maxState) (s : Fin n) (r : Fin m) (tr : Trans n m)
     (hs : s.val ≤ maxState) :
     MaxStateBound (updatePTM ptm s r tr) (max maxState tr.nxt.val) := by
@@ -431,7 +531,7 @@ private lemma loopCert_sound {n m : ℕ} {M : FullTM n m} {t : V} {cfg : V → V
 
 /-- Helper: at an undefined slot `(s, r)` reached at step `k` with `k + 1 ≤ B`, if `M s r` is
     a halting transition, then `t ≤ B`. -/
-private lemma undef_halt_case {n m : ℕ} (hm : 0 < m) {B k : ℕ} (hk : k + 1 ≤ B)
+lemma undef_halt_case {n m : ℕ} (hm : 0 < m) {B k : ℕ} (hk : k + 1 ≤ B)
     {M : FullTM n m} {t : V} {cfg : V → V} {ptm : PartialTM n m}
     (hmatch : MatchesM M ptm) (hrun : TraceRunM M t cfg)
     {c : Cfg} {s : Fin n} {r : Fin m}
@@ -480,7 +580,7 @@ private lemma undef_last_nonhalt_case {n m : ℕ} (hn : 0 < n)
 
 /-- Helper: reduce a non-halting `(M, cfg)` at undefined slot `(s, r)` via mirror (at root) and
     state-swap (if `nxt > maxState + 1`) so it matches a transition `tr ∈ branchTransitions`. -/
-private lemma symmetry_reduce_branch {n m : ℕ} (hm : 0 < m)
+lemma symmetry_reduce_branch {n m : ℕ} (hm : 0 < m)
     {M : FullTM n m} {t : V} {cfg : V → V} {ptm : PartialTM n m}
     {maxState : ℕ} {isRoot : Bool}
     (hroot : isRoot = true → ptm = emptyPTM n m)
@@ -659,6 +759,12 @@ lemma verifyTNFNode_sound {n : ℕ} (hn : 0 < n) (B : ℕ) {t : V} (cert : TNFCe
     intro ptm _ _ _ _ _ hver M cfg hmatch hrun
     simp only [verifyTNFNode] at hver
     exact False.elim (ctl_sound hmatch hrun hver)
+  | .ngram ncert =>
+    intro ptm _ _ _ _ _ hver M cfg hmatch hrun
+    simp only [verifyTNFNode] at hver
+    have := hrun.def_cfg
+    have := hrun.bdd_cfg
+    exact False.elim (ngramCPS_sound (Or.inl rfl) ptm ncert hver M hmatch hrun)
   | .branch k children =>
     intro ptm maxState isRoot hroot hnh hms hver M cfg hmatch hrun
     simp only [verifyTNFNode] at hver
@@ -698,6 +804,111 @@ theorem verifyTNF_sound (n B : ℕ) (hn : 0 < n) (cert : TNFCert)
   intro mc md htm t hhalts
   obtain ⟨M, cfg, hrun⟩ := traceRunM_of_haltsAt htm hhalts
   exact verifyTNFNode_sound hn B cert (emptyPTM n 2) 0 true
+    (fun _ ↦ rfl) (fun _ _ _ h ↦ by cases h) (fun _ _ _ h ↦ by cases h) hver
+    M cfg (fun _ _ _ h ↦ by cases h) hrun
+
+private lemma verifyTNF3Children_mem {n : ℕ} {B : ℕ} {ptm : PartialTM n 3} {s : Fin n} {r : Fin 3}
+    {maxState : ℕ} {trs : List (Trans n 3)} {cs : List TNFCert3}
+    (h : verifyTNF3Children B ptm s r maxState trs cs = true)
+    {tr : Trans n 3} (hmem : tr ∈ trs) :
+    ∃ c ∈ cs, verifyTNF3Node B (updatePTM ptm s r tr) (max maxState tr.nxt.val) false c = true := by
+  induction trs generalizing cs with
+  | nil => cases hmem
+  | cons tr0 trs ih =>
+    cases cs with
+    | nil => simp [verifyTNF3Children] at h
+    | cons c0 cs =>
+      simp only [verifyTNF3Children, Bool.and_eq_true] at h
+      rcases List.mem_cons.mp hmem with rfl | hmem'
+      · exact ⟨c0, List.mem_cons_self .., h.1⟩
+      · obtain ⟨c, hc_mem, hc_ok⟩ := ih h.2 hmem'
+        exact ⟨c, List.mem_cons_of_mem c0 hc_mem, hc_ok⟩
+
+/-- Soundness of `verifyTNF3Node` in any model `V ⊧* 𝗜𝚺₀`. -/
+lemma verifyTNF3Node_sound {n : ℕ} (hn : 0 < n) (B : ℕ) {t : V} (cert : TNFCert3) :
+    ∀ (ptm : PartialTM n 3) (maxState : ℕ) (isRoot : Bool),
+      (isRoot = true → ptm = emptyPTM n 3) →
+      AllNonHalting ptm →
+      MaxStateBound ptm maxState →
+      verifyTNF3Node B ptm maxState isRoot cert = true →
+      ∀ (M : FullTM n 3) (cfg : V → V), MatchesM M ptm → TraceRunM M t cfg → t ≤ (B : V) := by
+  match cert with
+  | .haltLeaf k =>
+    intro ptm maxState isRoot _ hnh _ hver M cfg hmatch hrun
+    simp only [verifyTNF3Node] at hver
+    by_cases hk : k + 1 ≤ B
+    swap; · simp [hk] at hver
+    by_cases hcu : countUndef ptm ≤ 1
+    swap; · simp [hk, hcu] at hver
+    simp only [hk, hcu, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hver
+    cases hrun_k : runPartial ptm ⟨0, 0, 0⟩ k with
+    | none => simp [hrun_k] at hver
+    | some c =>
+      simp only [hrun_k] at hver
+      by_cases hs : c.s < n
+      swap; · simp [hs] at hver
+      simp only [hs, ↓reduceDIte] at hver
+      let s : Fin n := ⟨c.s, hs⟩
+      let r : Fin 3 := ⟨c.R % 3, Nat.mod_lt _ (by omega)⟩
+      have hnone : ptm s r = none := Option.isNone_iff_eq_none.mp hver
+      by_cases hs'n : (M s r).nxt.val = n
+      · exact undef_halt_case (by omega) hk hmatch hrun hrun_k rfl rfl hnone hs'n
+      · exact False.elim (undef_last_nonhalt_case hn hnh hmatch hrun hnone hcu (by omega))
+  | .loop lcert =>
+    intro ptm _ _ _ _ _ hver M cfg hmatch hrun
+    simp only [verifyTNF3Node] at hver
+    exact False.elim (loopCert_sound hmatch hrun hver)
+  | .ngram ncert =>
+    intro ptm _ _ _ _ _ hver M cfg hmatch hrun
+    simp only [verifyTNF3Node] at hver
+    have := hrun.def_cfg
+    have := hrun.bdd_cfg
+    exact False.elim (ngramCPS_sound (Or.inr rfl) ptm ncert hver M hmatch hrun)
+  | .ctl3 inv =>
+    intro ptm _ _ _ _ _ hver M cfg hmatch hrun
+    simp only [verifyTNF3Node] at hver
+    have := hrun.def_cfg
+    have := hrun.bdd_cfg
+    exact False.elim (ctl3_sound ptm inv hver M hmatch hrun)
+  | .branch k children =>
+    intro ptm maxState isRoot hroot hnh hms hver M cfg hmatch hrun
+    simp only [verifyTNF3Node] at hver
+    by_cases hk : k + 1 ≤ B
+    swap; · simp [hk] at hver
+    simp only [hk, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hver
+    cases hrun_k : runPartial ptm ⟨0, 0, 0⟩ k with
+    | none => simp [hrun_k] at hver
+    | some c =>
+      simp only [hrun_k] at hver
+      by_cases hs : c.s < n
+      swap; · simp [hs] at hver
+      simp only [hs, ↓reduceDIte] at hver
+      let s : Fin n := ⟨c.s, hs⟩
+      let r : Fin 3 := ⟨c.R % 3, Nat.mod_lt _ (by omega)⟩
+      by_cases hnoneB : (ptm s r).isNone = true
+      swap; · simp [s, r, hnoneB] at hver
+      simp only [s, r, hnoneB, ↓reduceIte] at hver
+      have hnone : ptm s r = none := Option.isNone_iff_eq_none.mp hnoneB
+      by_cases hs'n : (M s r).nxt.val = n
+      · exact undef_halt_case (by omega) hk hmatch hrun hrun_k rfl rfl hnone hs'n
+      · have hs'_lt : (M s r).nxt.val < n := by omega
+        have hs_le : s.val ≤ maxState := runPartial_state_le hms hrun_k
+        obtain ⟨M', cfg', tr, htr_mem, htr_lt, hmatch', hrun'⟩ :=
+          symmetry_reduce_branch (by omega) hroot hms hmatch hrun hs_le hs'_lt
+        obtain ⟨child, hchild_mem, hchild_ok⟩ := verifyTNF3Children_mem hver htr_mem
+        exact verifyTNF3Node_sound hn B child (updatePTM ptm s r tr)
+          (max maxState tr.nxt.val) false (fun h ↦ by cases h)
+          (allNonHalting_update hnh s r tr htr_lt)
+          (maxStateBound_update hms s r tr hs_le)
+          hchild_ok M' cfg' hmatch' hrun'
+
+/-- Top-level soundness theorem for `verifyTNF3`. -/
+theorem verifyTNF3_sound (n B : ℕ) (hn : 0 < n) (cert : TNFCert3)
+    (hver : verifyTNF3 n B cert = true) :
+    ∀ mc md : V, IsTM n 3 mc md → ∀ t : V, HaltsAt n 3 mc md t → t ≤ (B : V) := by
+  intro mc md htm t hhalts
+  obtain ⟨M, cfg, hrun⟩ := traceRunM_of_haltsAt htm hhalts
+  exact verifyTNF3Node_sound hn B cert (emptyPTM n 3) 0 true
     (fun _ ↦ rfl) (fun _ _ _ h ↦ by cases h) (fun _ _ _ h ↦ by cases h) hver
     M cfg (fun _ _ _ h ↦ by cases h) hrun
 

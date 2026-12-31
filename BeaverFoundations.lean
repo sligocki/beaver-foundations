@@ -2,9 +2,13 @@ import BeaverFoundations.Statement
 import BeaverFoundations.Model
 import BeaverFoundations.Deciders.Loops
 import BeaverFoundations.Deciders.CTL
+import BeaverFoundations.Deciders.NGramCPS
+import BeaverFoundations.Deciders.CTL3
 import BeaverFoundations.TNF
 import BeaverFoundations.BB1
 import BeaverFoundations.BB2
 import BeaverFoundations.BB3Cert
 import BeaverFoundations.BB3
+import BeaverFoundations.BB2x3Cert
+import BeaverFoundations.BB2x3
 import BeaverFoundations.Robinson
